@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NeuroStream Client</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 2rem;
+            margin: 0;
+            overflow-x: hidden;
+        }
+        h1 {
+            color: #38bdf8;
+            margin-bottom: 0.5rem;
+        }
+        p.subtitle {
+            color: #94a3b8;
+            margin-bottom: 2rem;
+        }
+        
+        .video-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            width: 100%;
+            max-width: 1400px;
+            margin-bottom: 2rem;
+        }
+        .video-wrapper {
+            position: relative;
+            background-color: #000;
+            border: 2px solid #334155;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.5);
+            display: flex;
+            flex-direction: column;
+        }
+        .video-header {
+            padding: 10px;
+            text-align: center;
+            font-weight: bold;
+            font-size: 1.1rem;
+            border-bottom: 1px solid #334155;
+            background-color: #1e293b;
+        }
+        .predictive-header { color: #10b981; }
+        .reactive-header { color: #f59e0b; }
+        
+        .res-badge {
+            position: absolute;
+            top: 55px;
+            right: 15px;
+            background-color: rgba(0, 0, 0, 0.8);
+            color: #fff;
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-weight: bold;
+            font-size: 1.2rem;
+            z-index: 10;
+            border: 1px solid #334155;
+        }
+
+        .status-panel {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            width: 100%;
+            max-width: 1400px;
+        }
+        .panel {
+            background-color: #1e293b;
+            padding: 1.5rem;
+            border-radius: 8px;
+            border: 1px solid #334155;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.3);
+        }
+        .panel h2 {
+            margin-top: 0;
+            font-size: 1.1rem;
+            color: #94a3b8;
+            border-bottom: 1px solid #334155;
+            padding-bottom: 0.5rem;
+        }
+        #telemetry-log, #chunk-log {
+            height: 250px;
+            overflow-y: auto;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 0.85rem;
+            color: #cbd5e1;
+            white-space: pre-wrap;
+        }
+        .log-entry { margin-bottom: 4px; }
+        .log-entry.sent { color: #a3e635; }
+        .log-entry.received { color: #38bdf8; }
+        .log-entry.error { color: #ef4444; }
+        
+        .controls-panel {
+            width: 90%;
+            max-width: 1400px;
+            margin: 0 auto 20px auto;
+            background-color: #1e293b;
+            padding: 15px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            border: 1px solid #334155;
+        }
+        .controls-panel label {
+            color: #94a3b8;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+        .controls-panel input[type="range"] {
+            flex-grow: 1;
+            cursor: pointer;
+        }
+        
+        .chart-panel {
+            width: 100%;
+            max-width: 1400px;
+            margin-top: 2rem;
+            background-color: #1e293b;
+            padding: 1.5rem;
+            border-radius: 8px;
+            border: 1px solid #334155;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.3);
+            box-sizing: border-box;
+            height: 250px;
+        }
+
+        /* Custom Scrollbar for logs */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+    </style>
+</head>
+<body>
+
+    <h1>NeuroStream</h1>
+    <p class="subtitle">Predictive Server-Side Push WebSocket Streaming</p>
+    
+    <div class="controls-panel">
+        <label for="network-slider">Network Quality Simulator: <span id="network-value">Excellent (100%)</span></label>
+        <input type="range" id="network-slider" min="0" max="100" value="100">
+    </div>
+    
+    <div class="video-grid">
+        <div class="video-wrapper">
+            <div class="video-header predictive-header">Predictive Model (AI)</div>
+            <div id="predictive-badge" class="res-badge">Loading...</div>
+            <video id="predictive-video" width="100%" height="auto" controls autoplay muted></video>
+        </div>
+        
+        <div class="video-wrapper">
+            <div class="video-header reactive-header">Reactive Model (Traditional)</div>
+            <div id="reactive-badge" class="res-badge">Loading...</div>
+            <video id="reactive-video" width="100%" height="auto" controls autoplay muted></video>
+        </div>
+    </div>
+
+    <div class="status-panel">
+        <div class="panel">
+            <h2>Telemetry Stream (Client -> Server)</h2>
+            <div id="telemetry-log"></div>
+        </div>
+        <div class="panel">
+            <h2>Chunk Stream (Server -> Client)</h2>
+            <div id="chunk-log"></div>
+        </div>
+    </div>
+
+    <div class="chart-panel">
+        <canvas id="networkChart"></canvas>
+    </div>
+
+    <script>
+        const telemetryLog = document.getElementById('telemetry-log');
+        const chunkLog = document.getElementById('chunk-log');
+        const networkSlider = document.getElementById('network-slider');
+        const networkValue = document.getElementById('network-value');
+        
+        networkSlider.addEventListener('input', (e) => {
+            const val = e.target.value;
+            let text = "Excellent";
+            if (val < 30) text = "Terrible";
+            else if (val < 60) text = "Poor";
+            else if (val < 85) text = "Fair";
+            networkValue.textContent = `${text} (${val}%)`;
+        });
+
+        function appendLog(element, text, type) {
+            const span = document.createElement('div');
+            span.className = `log-entry ${type}`;
+            span.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
+            element.appendChild(span);
+            element.scrollTop = element.scrollHeight;
+        }
+
+        // Chart Initialization
+        const ctx = document.getElementById('networkChart').getContext('2d');
+        const networkChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: Array(40).fill(''),
+                datasets: [
+                    {
+                        label: 'True Bandwidth (Mbps)',
+                        data: Array(40).fill(50),
+                        borderColor: '#38bdf8',
+                        backgroundColor: 'rgba(56, 189, 248, 0.1)',
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 0
+                    },
+                    {
+                        label: 'AI Predicted Bandwidth (Mbps)',
+                        data: Array(40).fill(50),
+                        borderColor: '#10b981',
+                        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 0
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: { duration: 0 }, // Disable animation for real-time feel
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 60,
+                        grid: { color: '#334155' },
+                        ticks: { color: '#94a3b8' }
+                    },
+                    x: {
+                        grid: { display: false },
+                        ticks: { display: false }
+                    }
+                },
+                plugins: {
+                    legend: { labels: { color: '#cbd5e1' } }
+                }
+            }
+        });
+
+        let latestAiPrediction = 50.0;
+        
+        function updateChart(trueBw, aiBw) {
+            networkChart.data.datasets[0].data.push(trueBw);
+            networkChart.data.datasets[0].data.shift();
+            networkChart.data.datasets[1].data.push(aiBw);
+            networkChart.data.datasets[1].data.shift();
+            networkChart.update();
+        }
+
+        // Auto-loop demo at 59 seconds to prevent MSE buffer starvation
+        setInterval(() => {
+            const vid1 = document.getElementById('predictive-video');
+            const vid2 = document.getElementById('reactive-video');
+            if ((vid1 && vid1.currentTime >= 59.5) || (vid2 && vid2.currentTime >= 59.5)) {
+                window.location.reload();
+            }
+        }, 1000);
+
+        // Generic function to initialize a video player and its websocket connection
+        function setupPlayer(mode, videoId, badgeId, isMasterLogger) {
+            const video = document.getElementById(videoId);
+            const badge = document.getElementById(badgeId);
+            const mediaSource = new MediaSource();
+            video.src = URL.createObjectURL(mediaSource);
+            
+            let sourceBuffer = null;
+            let expectingBinaryType = null;
+            let pendingBuffers = [];
+            let hasStartedPlaying = false;
+            let telemetryInterval = null;
+            let stallCount = 0;
+            
+            function processNextBuffer() {
+                if (pendingBuffers.length > 0 && !sourceBuffer.updating) {
+                    const next = pendingBuffers.shift();
+                    try { sourceBuffer.appendBuffer(next.data); } catch (e) { console.error("AppendBuffer failed", e); }
+                }
+            }
+
+            mediaSource.addEventListener('sourceopen', () => {
+                sourceBuffer = mediaSource.addSourceBuffer('video/mp4; codecs="avc1.640028, mp4a.40.2"');
+                // Sequence mode automatically handles contiguous chunks and small gaps!
+                sourceBuffer.mode = 'sequence'; 
+                sourceBuffer.addEventListener('updateend', processNextBuffer);
+            });
+
+            function appendVideoBuffer(bufferObj) {
+                pendingBuffers.push(bufferObj);
+                processNextBuffer();
+            }
+            
+            // Aggressive Gap Jumper removed to demonstrate true buffering stalls.
+            if (window[`gapInterval_${mode}`]) clearInterval(window[`gapInterval_${mode}`]);
+
+            let ws;
+            function connect() {
+                if (isMasterLogger) appendLog(telemetryLog, `Attempting to connect ${mode} stream...`, "sent");
+                ws = new WebSocket(`ws://localhost:8000/stream/${mode}`);
+                
+                ws.onopen = () => {
+                    if (isMasterLogger) appendLog(telemetryLog, `Connected to ${mode} stream.`, "sent");
+                    startTelemetryLoop();
+                };
+                
+                ws.binaryType = "arraybuffer";
+                ws.onmessage = (event) => {
+                    if (typeof event.data === "string") {
+                        try {
+                            const data = JSON.parse(event.data);
+                            expectingBinaryType = data.type;
+                            
+                            if (data.type === 'init_segment') {
+                                badge.textContent = data.predicted_resolution;
+                                if (data.predicted_resolution === '1080p') badge.style.color = '#a3e635';
+                                else if (data.predicted_resolution === '720p') badge.style.color = '#fbbf24';
+                                else badge.style.color = '#ef4444';
+                                
+                                if (isMasterLogger) appendLog(chunkLog, `[${mode.toUpperCase()}] Init Segment | Res: ${data.predicted_resolution}`, "received");
+                            } else if (data.type === 'video_chunk') {
+                                if (isMasterLogger) appendLog(chunkLog, `[${mode.toUpperCase()}] chunk_${data.chunk_index}.m4s | Res: ${data.predicted_resolution}`, "received");
+                                
+                                if (isMasterLogger && data.ai_bandwidth_prediction_mbps) {
+                                    latestAiPrediction = data.ai_bandwidth_prediction_mbps;
+                                }
+                            }
+                        } catch (e) {
+                            console.error("Failed to parse message", e);
+                        }
+                    } else if (event.data instanceof ArrayBuffer) {
+                        if (expectingBinaryType === 'init_segment') {
+                            appendVideoBuffer({ data: event.data, isInit: true });
+                        } else if (expectingBinaryType === 'video_chunk') {
+                            appendVideoBuffer({ data: event.data, isInit: false });
+                        }
+                        
+                        if (!hasStartedPlaying && video.paused && mediaSource.readyState === "open") {
+                            video.play().then(() => {
+                                hasStartedPlaying = true;
+                            }).catch(e => console.warn("Auto-play prevented", e));
+                        }
+                    }
+                };
+                
+                ws.onclose = () => {
+                    clearInterval(telemetryInterval);
+                    if (isMasterLogger) appendLog(telemetryLog, `Disconnected ${mode} stream. Restarting...`, "error");
+                    // Hard reload the page to completely reset MSE buffers and prevent timeline corruption
+                    setTimeout(() => window.location.reload(), 1500);
+                };
+                
+                ws.onerror = (err) => {
+                    console.error(`WebSocket error on ${mode}:`, err);
+                };
+            }
+
+            // In real congested networks, bandwidth drops a few seconds AFTER RTT spikes.
+            // We use a history array to delay the bandwidth drop by 3 seconds.
+            if (!window.bwHistory) window.bwHistory = [1.0, 1.0, 1.0];
+            
+            function startTelemetryLoop() {
+                telemetryInterval = setInterval(() => {
+                    if (ws && ws.readyState === WebSocket.OPEN) {
+                        const targetQuality = Math.max(parseInt(networkSlider.value) / 100.0, 0.04); // Clamp to min 2 Mbps
+                        
+                        // RTT and Loss spike instantly
+                        const baseRtt = 20 + (1 - targetQuality) * 780;
+                        const rtt = Math.floor(baseRtt + Math.random() * 50);
+                        const baseLoss = (1 - targetQuality) * 20;
+                        const loss = parseFloat((baseLoss + Math.random() * 0.5).toFixed(2));
+                        const baseBuffer = 0.5 + targetQuality * 4.5;
+                        const buffer = parseFloat((baseBuffer + Math.random() * 0.5).toFixed(2));
+                        
+                        // Bandwidth collapses exactly 3 seconds later (Router bufferbloat delay)!
+                        window.bwHistory.push(targetQuality);
+                        const delayedQuality = window.bwHistory.shift();
+                        
+                        // Physics correction: When congestion clears, bandwidth recovers instantly.
+                        // It only lags when collapsing!
+                        const effectiveQuality = targetQuality > delayedQuality ? targetQuality : delayedQuality;
+                        const bw = parseFloat((effectiveQuality * 50 + Math.random() * 2).toFixed(2));
+                        
+                        const telemetry = {
+                            rtt_ms: rtt,
+                            packet_loss_pct: loss,
+                            buffer_health_sec: buffer,
+                            bandwidth_mbps: bw,
+                            timestamp: Date.now()
+                        };
+                        
+                        ws.send(JSON.stringify(telemetry));
+                        // Only log telemetry from the master logger to avoid duplicating the log UI
+                        if (isMasterLogger) {
+                            appendLog(telemetryLog, `Payload: ${JSON.stringify(telemetry)}`, "sent");
+                            updateChart(bw, latestAiPrediction);
+                        }
+                    }
+                }, 1000);
+            }
+
+            // Start connection
+            connect();
+        }
+
+        // Initialize both players
+        // Predictive mode is the master logger so it controls the UI logs
+        setupPlayer("predictive", "predictive-video", "predictive-badge", true);
+        setupPlayer("reactive", "reactive-video", "reactive-badge", false);
+        
+    </script>
+</body>
+</html>
